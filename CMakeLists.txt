@@ -9,9 +9,10 @@ ADD_COMPILE_OPTIONS(-march=rv64gcv -mabi=lp64d -O3 -static -Wall -g)
 include_directories(${PROJECT_SOURCE_DIR}/lib/include)
 
 # Specify source files
-set(SOURCE_FILES 
-    ${PROJECT_SOURCE_DIR}/lib/src/util/utils.c 
-    ${PROJECT_SOURCE_DIR}/lib/src/m1/base64_rvv_encode_m1.c 
+set(SOURCE_FILES
+    ${PROJECT_SOURCE_DIR}/lib/src/util/utils.c
+    ${PROJECT_SOURCE_DIR}/lib/src/util/base64_scalar.c
+    ${PROJECT_SOURCE_DIR}/lib/src/m1/base64_rvv_encode_m1.c
     ${PROJECT_SOURCE_DIR}/lib/src/m1/base64_rvv_decode_m1.c
     ${PROJECT_SOURCE_DIR}/lib/src/m2/base64_rvv_decode_m2.c
     ${PROJECT_SOURCE_DIR}/lib/src/m2/base64_rvv_encode_m2.c

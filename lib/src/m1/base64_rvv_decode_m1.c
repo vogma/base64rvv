@@ -29,7 +29,17 @@ size_t base64_decode_rvv_m1(const char *data, int8_t *output, size_t input_lengt
 
     const vuint8m1_t index_vector = createDecodeIndices(vlmax_8);
 
-    for (; input_length >= vlmax_8; input_length -= vlmax_8)
+    // Padding lives only in the final 4-char base64 quantum, which the
+    // vectorized loop does not handle. Reserve it for the scalar tail when the
+    // input ends in '='; otherwise an encoded length that is an exact multiple
+    // of vlmax would be consumed wholesale and the '=' bytes decoded as data.
+    size_t vec_limit = input_length;
+    if (input_length >= 4 && data[input_length - 1] == '=')
+    {
+        vec_limit -= 4;
+    }
+
+    for (; vec_limit >= vlmax_8; vec_limit -= vlmax_8, input_length -= vlmax_8)
     {
         vint8m1_t data_reg = __riscv_vle8_v_i8m1((const signed char *)data, vlmax_8);
 

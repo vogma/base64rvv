@@ -3,8 +3,9 @@
 #include <stdlib.h>
 #include <riscv_vector.h>
 
-int Base64encode(char *encoded, const char *string, int len);
-unsigned int base64_decode_tail(const char *in, unsigned int inlen, unsigned char *out);
+// Scalar base64 codec (Base64encode / base64_decode_tail) lives in the
+// arch-neutral base64_scalar.h so it can also be compiled on non-RISC-V hosts.
+#include <base64_scalar.h>
 
 static const uint8_t index_decode[66] = {
     2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, 18, 17, 16, 22, 21, 20,

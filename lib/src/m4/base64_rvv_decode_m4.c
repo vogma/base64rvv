@@ -13,7 +13,14 @@ size_t base64_decode_rvv_m4(const char *data, int8_t *output, size_t input_lengt
     vint8m1_t vec_shift_lut = __riscv_vmv_v_x_i8m1(0, vlmax_8);
     vec_shift_lut = __riscv_vle8_v_i8m1(shift_lut, sizeof(shift_lut) / sizeof(shift_lut[0]));
 
-    for (; input_length >= vlmax_8; input_length -= vlmax_8)
+    // Reserve the final padded quantum for the scalar tail (see decode_m1).
+    size_t vec_limit = input_length;
+    if (input_length >= 4 && data[input_length - 1] == '=')
+    {
+        vec_limit -= 4;
+    }
+
+    for (; vec_limit >= vlmax_8; vec_limit -= vlmax_8, input_length -= vlmax_8)
     {
         vint8m4_t data_reg = __riscv_vle8_v_i8m4((const signed char *)data, vlmax_8);
 
