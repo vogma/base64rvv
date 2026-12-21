@@ -10,8 +10,12 @@ size_t base64_decode_rvv_m2(const char *data, int8_t *output, size_t input_lengt
 
     const vuint8m1_t index_vector = createDecodeIndices(vlmax_e8m1);
 
-    vint8m1_t vec_shift_lut = __riscv_vmv_v_x_i8m1(0, vlmax_8);
+    vint8m1_t vec_shift_lut = __riscv_vmv_v_x_i8m1(0, vlmax_e8m1);
     vec_shift_lut = __riscv_vle8_v_i8m1(shift_lut, sizeof(shift_lut)/sizeof(shift_lut[0]));
+    vint8m1_t vec_lower_lut = __riscv_vmv_v_x_i8m1(0, vlmax_e8m1);
+    vec_lower_lut = __riscv_vle8_v_i8m1(b64_lower_bound_lut, sizeof(b64_lower_bound_lut) / sizeof(b64_lower_bound_lut[0]));
+    vint8m1_t vec_upper_lut = __riscv_vmv_v_x_i8m1(0, vlmax_e8m1);
+    vec_upper_lut = __riscv_vle8_v_i8m1(b64_upper_bound_lut, sizeof(b64_upper_bound_lut) / sizeof(b64_upper_bound_lut[0]));
 
     // Reserve the final padded quantum for the scalar tail (see decode_m1).
     size_t vec_limit = input_length;
@@ -34,31 +38,35 @@ size_t base64_decode_rvv_m2(const char *data, int8_t *output, size_t input_lengt
         // extract higher nibble from 8-bit data
         vuint8m2_t higher_nibble = __riscv_vsrl_vx_u8m2(__riscv_vreinterpret_v_i8m2_u8m2(data_reg), 4, vlmax_8);
 
-        // vint8m1_t upper_bound = __riscv_vrgather_vv_i8m1(vec_upper_lut, higher_nibble, vlmax_8);
-        // vint8m1_t lower_bound = __riscv_vrgather_vv_i8m1(vec_lower_lut, higher_nibble, vlmax_8);
+        vuint8m1_t hi_0 = __riscv_vget_v_u8m2_u8m1(higher_nibble, 0);
+        vuint8m1_t hi_1 = __riscv_vget_v_u8m2_u8m1(higher_nibble, 1);
 
-        // vbool8_t lower = __riscv_vmslt_vv_i8m1_b8(data, lower_bound, vlmax_8);
-        // vbool8_t higher = __riscv_vmsgt_vv_i8m1_b8(data, upper_bound, vlmax_8);
+        size_t vlmax_e8m1_loop = __riscv_vsetvlmax_e8m1();
+        vint8m2_t upper_bound = __riscv_vcreate_v_i8m1_i8m2(
+            __riscv_vrgather_vv_i8m1(vec_upper_lut, hi_0, vlmax_e8m1_loop),
+            __riscv_vrgather_vv_i8m1(vec_upper_lut, hi_1, vlmax_e8m1_loop));
+        vint8m2_t lower_bound = __riscv_vcreate_v_i8m1_i8m2(
+            __riscv_vrgather_vv_i8m1(vec_lower_lut, hi_0, vlmax_e8m1_loop),
+            __riscv_vrgather_vv_i8m1(vec_lower_lut, hi_1, vlmax_e8m1_loop));
+
+        vlmax_8 = __riscv_vsetvlmax_e8m2();
+        vbool4_t lower = __riscv_vmslt_vv_i8m2_b4(data_reg, lower_bound, vlmax_8);
+        vbool4_t higher = __riscv_vmsgt_vv_i8m2_b4(data_reg, upper_bound, vlmax_8);
         vbool4_t eq = __riscv_vmseq_vx_i8m2_b4(data_reg, 0x2f, vlmax_8);
 
-        // vbool8_t or = __riscv_vmor_mm_b8(lower, higher, vlmax_8);
-        // vbool8_t outside = __riscv_vmandn_mm_b8(eq, or, vlmax_8);
+        vbool4_t out_of_range = __riscv_vmor_mm_b4(lower, higher, vlmax_8);
+        vbool4_t invalid = __riscv_vmandn_mm_b4(out_of_range, eq, vlmax_8);
+        if (__riscv_vfirst_m_b4(invalid, vlmax_8) != -1)
+        {
+            return 0;
+        }
 
-        // int error = __riscv_vfirst_m_b8(outside, vlmax_8);
-
-        // if (error != NO_ERROR)
-        // {
-        //     printf("ERROR!\n");
-        // }
-
-        // vint8m1_t shift = __riscv_vrgather_vv_i8m1(vec_shift_lut, higher_nibble, vlmax_8);
-
-        vlmax_8 = __riscv_vsetvlmax_e8m1();
-        vint8m2_t shift = __riscv_vcreate_v_i8m1_i8m2(__riscv_vrgather_vv_i8m1(vec_shift_lut, __riscv_vget_v_u8m2_u8m1(higher_nibble, 0), vlmax_8), __riscv_vrgather_vv_i8m1(vec_shift_lut, __riscv_vget_v_u8m2_u8m1(higher_nibble, 1), vlmax_8));
+        vlmax_8 = vlmax_e8m1_loop;
+        vint8m2_t shift = __riscv_vcreate_v_i8m1_i8m2(__riscv_vrgather_vv_i8m1(vec_shift_lut, hi_0, vlmax_8), __riscv_vrgather_vv_i8m1(vec_shift_lut, hi_1, vlmax_8));
 
         vlmax_8 = __riscv_vsetvlmax_e8m2();
         data_reg = __riscv_vadd_vv_i8m2(data_reg, shift, vlmax_8);
-        data_reg = __riscv_vadd_vx_i8m2_m(eq, data_reg, -3, vlmax_8);
+        data_reg = __riscv_vadd_vx_i8m2_mu(eq, data_reg, data_reg, -3, vlmax_8);
 
         // vuint32m1_t packed_data = pack_data(data_reg, vlmax_8);
 
@@ -102,7 +110,12 @@ size_t base64_decode_rvv_m2(const char *data, int8_t *output, size_t input_lengt
     }
     if (input_length != 0)
     {
-        dLen += base64_decode_tail(data, input_length, (unsigned char *)output);
+        unsigned int tail_len = base64_decode_tail(data, input_length, (unsigned char *)output);
+        if (tail_len == 0 && data[0] != '=')
+        {
+            return 0;
+        }
+        dLen += tail_len;
     }
     return dLen;
 }
