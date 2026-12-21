@@ -22,6 +22,18 @@ static const int8_t shift_lut[16] = {
 
 static const int8_t offsets[14] = {71, -4, -4, -4, -4, -4, -4, -4, -4, -4, -4, -19, -16, 65};
 
+static const int8_t b64_lower_bound_lut[16] = {
+    127, 127, 0x2B, 0x30,
+    0x41, 0x50, 0x61, 0x70,
+    127, 127, 127, 127,
+    127, 127, 127, 127};
+
+static const int8_t b64_upper_bound_lut[16] = {
+    -128, -128, 0x2B, 0x39,
+    0x4F, 0x5A, 0x6F, 0x7A,
+    -128, -128, -128, -128,
+    -128, -128, -128, -128};
+
 vuint8m1_t createGatherIndexEncode(size_t vl);
 vuint8m1_t createGatherIndexDecode(size_t vl);
 
